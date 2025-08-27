@@ -307,28 +307,52 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
       </DndContext>
 
       {/* Pagination */}
-      <div className="flex justify-between items-center p-2 text-sm">
-        <div>
-          {table.getRowModel().rows.length} Rows | Page{' '}
-          {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-            className="px-2 py-1 border rounded"
-          >
-            Prev
-          </button>
-          <button
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-            className="px-2 py-1 border rounded"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+<div className="flex justify-between items-center p-2 text-sm">
+  <div className="flex items-center gap-4">
+    {/* Row Info */}
+    <span>
+      {table.getRowModel().rows.length} Rows | Page{' '}
+      {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
+    </span>
+
+    {/* Rows per page selector */}
+    <label className="flex items-center gap-1">
+      <span>Rows per page:</span>
+      <select
+        value={table.getState().pagination.pageSize}
+        onChange={(e) => {
+          table.setPageSize(Number(e.target.value));
+        }}
+        className="border rounded px-1 py-0.5 text-sm"
+      >
+        {[10, 20, 50, 100].map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </select>
+    </label>
+  </div>
+
+  {/* Prev/Next Buttons */}
+  <div className="flex gap-2">
+    <button
+      onClick={() => table.previousPage()}
+      disabled={!table.getCanPreviousPage()}
+      className="px-2 py-1 border rounded"
+    >
+      Prev
+    </button>
+    <button
+      onClick={() => table.nextPage()}
+      disabled={!table.getCanNextPage()}
+      className="px-2 py-1 border rounded"
+    >
+      Next
+    </button>
+  </div>
+</div>
+
     </div>
   );
 }
