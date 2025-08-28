@@ -270,6 +270,7 @@ export default function DynamicTable({
   pinnedColumns = {}, // e.g. { left: ['id'], right: ['actions'] }
 }) {
   const [rows, setRows] = React.useState(() => [...data]);
+  const [pinningToggle,setPinningToggle] = React.useState<boolean>(false)
   React.useEffect(() => {
     setRows([...data]);
   }, [data]);
@@ -369,6 +370,43 @@ export default function DynamicTable({
             </label>
           ))}
         </div>
+        <div className="relative">
+  <button className="px-2 py-1 border rounded" onClick={()=>setPinningToggle(pre => !pre)}>⚙️ Columns Pin</button>
+        {pinningToggle && <div className="absolute right-0 mt-2 w-48 bg-white border rounded shadow p-2 z-50">
+            {table.getAllLeafColumns().map((column) => (
+            <div key={column.id} className="flex items-center justify-between py-1">
+                <span className="text-sm">{column.columnDef.header}</span>
+                <div className="flex gap-1">
+                <button
+                    onClick={() => column.pin("left")}
+                    className={`px-1 border rounded text-xs ${
+                    column.getIsPinned() === "left" ? "bg-gray-200" : ""
+                    }`}
+                >
+                    L
+                </button>
+                <button
+                    onClick={() => column.pin("right")}
+                    className={`px-1 border rounded text-xs ${
+                    column.getIsPinned() === "right" ? "bg-gray-200" : ""
+                    }`}
+                >
+                    R
+                </button>
+                <button
+                    onClick={() => column.pin(false)}
+                    className={`px-1 border rounded text-xs ${
+                    !column.getIsPinned() ? "bg-gray-200" : ""
+                    }`}
+                >
+                    ✖
+                </button>
+                </div>
+            </div>
+            ))}
+        </div>}
+</div>
+
       </div>
 
       {/* Scrollable body (only rows) */}
