@@ -32,10 +32,11 @@ import { CSS } from '@dnd-kit/utilities';
 // Helpers for pinned columns
 // ────────────────────────────────────────────────────────────────
 function getPinnedStyle(column) {
+  // column.getIsPinned() returns 'left' | 'right' | false
   if (column.getIsPinned() === 'left') {
     return {
       position: 'sticky',
-      left: `${column.getStart('left')}px`,
+      left: `${column.getStart?.('left') ?? 0}px`,
       zIndex: 30,
       background: 'white',
     };
@@ -43,7 +44,7 @@ function getPinnedStyle(column) {
   if (column.getIsPinned() === 'right') {
     return {
       position: 'sticky',
-      right: `${column.getAfter('right')}px`,
+      right: `${column.getAfter?.('right') ?? 0}px`,
       zIndex: 30,
       background: 'white',
     };
@@ -83,10 +84,7 @@ function SortableHeader({ header }) {
             : flexRender(header.column.columnDef.header, header.getContext())}
         </span>
         {header.column.getCanSort() && (
-          <button
-            onClick={header.column.getToggleSortingHandler()}
-            className="ml-1 text-xs"
-          >
+          <button onClick={header.column.getToggleSortingHandler()} className="ml-1 text-xs">
             {header.column.getIsSorted() === 'asc'
               ? '⬆️'
               : header.column.getIsSorted() === 'desc'
@@ -95,6 +93,7 @@ function SortableHeader({ header }) {
           </button>
         )}
       </div>
+
       {header.column.getCanResize() && (
         <div
           onMouseDown={header.getResizeHandler()}
@@ -110,7 +109,7 @@ function SortableHeader({ header }) {
 
 // ────────────────────────────────────────────────────────────────
 // Sortable Row
-// ────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────
 function SortableRow({ row }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: row.id, data: { type: 'row' } });
@@ -139,12 +138,77 @@ function SortableRow({ row }) {
 }
 
 // ────────────────────────────────────────────────────────────────
-// Page Number ellipses utils
+// Advanced filter fn (registered as "advanced")
+// filterValue is expected to be { operator, filterValue }
+// It handles arrays (for 'in') and numbers when possible.
+// ────────────────────────────────────────────────────────────────
+const advancedFilterFn = (row, columnId, filterValue) => {
+  if (!filterValue) return true;
+  const operator = filterValue.operator ?? 'like';
+  const raw = filterValue.filterValue;
+
+  const cellValue = row.getValue(columnId);
+  // handle nulls/undefined
+  if (cellValue == null) {
+    if (operator === '!=' && (raw !== null && raw !== '')) return true;
+    return false;
+  }
+
+  // If user provided an array (select multiple), use it
+  if (Array.isArray(raw)) {
+    const arr = raw.map((v) => String(v).toLowerCase());
+    const cv = String(cellValue).toLowerCase();
+    if (operator === 'in') return arr.includes(cv);
+    if (operator === 'not in') return !arr.includes(cv);
+  }
+
+  const aRaw = String(cellValue).toLowerCase();
+  const bRaw = raw == null ? '' : String(raw).toLowerCase();
+
+  // detect numeric comparison when both are numeric
+  const numA = parseFloat(String(cellValue));
+  const numB = parseFloat(String(raw));
+  const bothNumeric = !Number.isNaN(numA) && !Number.isNaN(numB);
+
+  switch (operator) {
+    case '=':
+      return bothNumeric ? numA === numB : aRaw === bRaw;
+    case '!=':
+      return bothNumeric ? numA !== numB : aRaw !== bRaw;
+    case '>':
+      return bothNumeric ? numA > numB : aRaw > bRaw;
+    case '<':
+      return bothNumeric ? numA < numB : aRaw < bRaw;
+    case '>=':
+      return bothNumeric ? numA >= numB : aRaw >= bRaw;
+    case '<=':
+      return bothNumeric ? numA <= numB : aRaw <= bRaw;
+    case 'like':
+      return aRaw.includes(bRaw);
+    case 'in': {
+      const arr = String(raw).split(',').map((s) => s.trim().toLowerCase());
+      return arr.includes(aRaw);
+    }
+    case 'not in': {
+      const arr = String(raw).split(',').map((s) => s.trim().toLowerCase());
+      return !arr.includes(aRaw);
+    }
+    default:
+      return aRaw.includes(bRaw);
+  }
+};
+
+// ────────────────────────────────────────────────────────────────
+// Utility to build terse page numbers with ellipses
 // ────────────────────────────────────────────────────────────────
 const getPageNumbers = (currentPage, totalPages, maxPages) => {
   const pages = [];
-  const half = Math.floor(maxPages / 2);
+  if (totalPages <= maxPages) {
+    for (let i = 1; i <= totalPages; i++) pages.push(i);
+    return pages;
+  }
 
+  const half = Math.floor(maxPages / 2);
   let start = Math.max(1, currentPage - half);
   let end = Math.min(totalPages, currentPage + half);
 
@@ -161,9 +225,7 @@ const getPageNumbers = (currentPage, totalPages, maxPages) => {
     if (start > 2) pages.push('...');
   }
 
-  for (let i = start; i <= end; i++) {
-    pages.push(i);
-  }
+  for (let i = start; i <= end; i++) pages.push(i);
 
   if (end < totalPages) {
     if (end < totalPages - 1) pages.push('...');
@@ -173,7 +235,9 @@ const getPageNumbers = (currentPage, totalPages, maxPages) => {
   return pages;
 };
 
-// pagination component
+// ────────────────────────────────────────────────────────────────
+// Pagination component
+// ────────────────────────────────────────────────────────────────
 const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
   const currentPage = table.getState().pagination.pageIndex + 1;
   const totalPages = table.getPageCount();
@@ -181,7 +245,6 @@ const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
 
   return (
     <div className="flex justify-between items-center p-2 text-sm flex-wrap gap-4">
-      {/* Row Info + Page Size */}
       <div className="flex items-center gap-4 flex-wrap">
         <span>
           {table.getRowModel().rows.length} Rows | Page {currentPage} of {totalPages}
@@ -202,7 +265,6 @@ const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
         </label>
       </div>
 
-      {/* Page Navigation */}
       <div className="flex items-center gap-2 flex-wrap">
         <button
           onClick={() => table.previousPage()}
@@ -238,7 +300,6 @@ const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
           Next
         </button>
 
-        {/* Jump to page */}
         <div className="flex items-center gap-1">
           <span>Go to page:</span>
           <input
@@ -259,7 +320,7 @@ const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
 };
 
 // ────────────────────────────────────────────────────────────────
-// Full-featured Dynamic Table
+// Full-featured Dynamic Table (with advanced filters + pin UI)
 // ────────────────────────────────────────────────────────────────
 export default function DynamicTable({
   data,
@@ -268,27 +329,28 @@ export default function DynamicTable({
   isLoading,
   enableColumnPinning = false,
   pinnedColumns = {}, // e.g. { left: ['id'], right: ['actions'] }
+  enableColumnPinningUI = true, // show "Columns" dropdown to pin/unpin
+  enableAdvancedFilterUI = true, // show "Filters" toggle
 }) {
   const [rows, setRows] = React.useState(() => [...data]);
-  const [pinningToggle,setPinningToggle] = React.useState<boolean>(false)
-  React.useEffect(() => {
-    setRows([...data]);
-  }, [data]);
+  React.useEffect(() => setRows([...data]), [data]);
 
   const [columnOrder, setColumnOrder] = React.useState(
     columns.map((c) => c.accessorKey ?? c.id)
   );
   const [columnVisibility, setColumnVisibility] = React.useState({});
-  const [columnPinning, setColumnPinning] = React.useState(
-    enableColumnPinning ? pinnedColumns : {}
-  );
+  const [columnPinning, setColumnPinning] = React.useState(enableColumnPinning ? pinnedColumns : {});
   const [rowSelection, setRowSelection] = React.useState({});
   const [globalFilter, setGlobalFilter] = React.useState('');
   const [columnSizing, setColumnSizing] = React.useState({});
   const [columnSizingInfo, setColumnSizingInfo] = React.useState({});
+  const [columnFilters, setColumnFilters] = React.useState([]); // actual column filters state
+
+  const [showPinUI, setShowPinUI] = React.useState(false);
+  const [showFilterPanel, setShowFilterPanel] = React.useState(false);
 
   const defaultColumn = React.useMemo(
-    () => ({ size: 160, minSize: 80, maxSize: 600, enableResizing: true }),
+    () => ({ size: 160, minSize: 80, maxSize: 600, enableResizing: true, filterFn: 'advanced' }),
     []
   );
 
@@ -304,6 +366,7 @@ export default function DynamicTable({
       globalFilter,
       columnSizing,
       columnSizingInfo,
+      columnFilters,
     },
     onColumnOrderChange: setColumnOrder,
     onColumnVisibilityChange: setColumnVisibility,
@@ -312,7 +375,16 @@ export default function DynamicTable({
     onGlobalFilterChange: setGlobalFilter,
     onColumnSizingChange: setColumnSizing,
     onColumnSizingInfoChange: setColumnSizingInfo,
+    onColumnFiltersChange: setColumnFilters,
     columnResizeMode: 'onChange',
+    filterFns: { advanced: advancedFilterFn },
+    // global filter searches any visible cell
+    globalFilterFn: (row, columnId, filterValue) => {
+      if (!filterValue) return true;
+      const q = String(filterValue).toLowerCase();
+      // check all visible cells
+      return row.getAllCells().some((cell) => String(cell.getValue() ?? '').toLowerCase().includes(q));
+    },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -347,10 +419,19 @@ export default function DynamicTable({
     });
   };
 
+  // default operator options
+  const defaultOperators = ['=', '!=', '>', '<', '>=', '<=', 'like', 'in', 'not in'];
+
+  // helper: set filter value for a column (value can be string or array)
+  const setColumnAdvancedFilter = (column, operator, value) => {
+    column.setFilterValue({ operator, filterValue: value });
+  };
+
   return (
     <div className="border rounded-lg shadow-md flex flex-col max-h-[600px]">
-      {/* Toolbar (fixed top) */}
-      <div className="p-2 flex flex-wrap gap-4 items-center sticky top-0 z-20 bg-white border-b">
+      {/* Toolbar (fixed top) - make relative so dropdowns are positioned correctly */}
+      <div className="p-2 flex flex-wrap gap-4 items-center sticky top-0 z-20 bg-white border-b relative">
+        {/* Global Search */}
         <input
           type="text"
           placeholder="Search..."
@@ -358,6 +439,8 @@ export default function DynamicTable({
           onChange={(e) => setGlobalFilter(e.target.value)}
           className="border rounded px-2 py-1"
         />
+
+        {/* Columns visibility toggles (small) */}
         <div className="flex gap-2 flex-wrap">
           {table.getAllLeafColumns().map((col) => (
             <label key={col.id} className="flex items-center gap-1 text-sm">
@@ -370,43 +453,164 @@ export default function DynamicTable({
             </label>
           ))}
         </div>
-        <div className="relative">
-  <button className="px-2 py-1 border rounded" onClick={()=>setPinningToggle(pre => !pre)}>⚙️ Columns Pin</button>
-        {pinningToggle && <div className="absolute right-0 mt-2 w-48 bg-white border rounded shadow p-2 z-50">
-            {table.getAllLeafColumns().map((column) => (
-            <div key={column.id} className="flex items-center justify-between py-1">
-                <span className="text-sm">{column.columnDef.header}</span>
-                <div className="flex gap-1">
-                <button
-                    onClick={() => column.pin("left")}
-                    className={`px-1 border rounded text-xs ${
-                    column.getIsPinned() === "left" ? "bg-gray-200" : ""
-                    }`}
-                >
-                    L
-                </button>
-                <button
-                    onClick={() => column.pin("right")}
-                    className={`px-1 border rounded text-xs ${
-                    column.getIsPinned() === "right" ? "bg-gray-200" : ""
-                    }`}
-                >
-                    R
-                </button>
-                <button
-                    onClick={() => column.pin(false)}
-                    className={`px-1 border rounded text-xs ${
-                    !column.getIsPinned() ? "bg-gray-200" : ""
-                    }`}
-                >
-                    ✖
-                </button>
-                </div>
-            </div>
-            ))}
-        </div>}
-</div>
 
+        {/* Column pin UI toggle */}
+        {enableColumnPinning && enableColumnPinningUI && (
+          <div className="ml-2 ">
+            <button
+              onClick={() => setShowPinUI((s) => !s)}
+              className="px-2 py-1 border rounded text-sm"
+              title="Column pin/unpin"
+            >
+              Columns
+            </button>
+
+            {showPinUI && (
+              <div className="absolute top-0 mt-12 w-72 bg-white border rounded shadow p-2 z-50">
+                <div className="text-sm font-medium mb-2">Pin / Unpin Columns</div>
+                {table.getAllLeafColumns().map((column) => (
+                  <div key={column.id} className="flex items-center justify-between py-1">
+                    <div className="text-sm truncate pr-2">{String(column.columnDef.header ?? column.id)}</div>
+                    <div className="flex gap-1">
+                      <button
+                        onClick={() => column.pin('left')}
+                        className={`px-1 border rounded text-xs ${column.getIsPinned() === 'left' ? 'bg-gray-200' : ''}`}
+                        title="Pin left"
+                      >
+                        L
+                      </button>
+                      <button
+                        onClick={() => column.pin('right')}
+                        className={`px-1 border rounded text-xs ${column.getIsPinned() === 'right' ? 'bg-gray-200' : ''}`}
+                        title="Pin right"
+                      >
+                        R
+                      </button>
+                      <button
+                        onClick={() => column.pin(false)}
+                        className={`px-1 border rounded text-xs ${!column.getIsPinned() ? 'bg-gray-200' : ''}`}
+                        title="Unpin"
+                      >
+                        ✖
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <div className="mt-2 text-right">
+                  <button onClick={() => setShowPinUI(false)} className="px-2 py-1 border rounded text-sm">Close</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Advanced Filter toggle */}
+        {enableAdvancedFilterUI && (
+          <div className="ml-2">
+            <button
+              onClick={() => setShowFilterPanel((s) => !s)}
+              className="px-2 py-1 border rounded text-sm"
+              title="Advanced Filters"
+            >
+              Filters
+            </button>
+
+            {showFilterPanel && (
+              <div className="absolute top-0 mt-12 w-[640px] bg-white border rounded shadow p-3 z-30">
+                <div className="flex justify-between items-center mb-2">
+                  <div className="text-sm font-medium">Advanced Filters</div>
+                  <div className="text-xs text-gray-500">Operators are configurable per column</div>
+                </div>
+
+                <div className="space-y-2 max-h-[320px] overflow-auto pr-2">
+                  {table.getAllLeafColumns().map((column) => {
+                    // skip system columns if desired
+                    const colMeta = column.columnDef.meta ?? {};
+                    const allowedOps = colMeta.filterOperators ?? defaultOperators;
+                    const current = column.getFilterValue() ?? { operator: allowedOps[0], filterValue: '' };
+                    const currentOp = current.operator ?? allowedOps[0];
+                    const currentVal = current.filterValue ?? '';
+
+                    return (
+                      <div key={column.id} className="flex gap-2 items-center">
+                        <div className="w-36 text-sm font-medium truncate">{String(column.columnDef.header ?? column.id)}</div>
+
+                        {/* operator */}
+                        <select
+                          value={currentOp}
+                          onChange={(e) => {
+                            const op = e.target.value;
+                            // keep previous value
+                            setColumnAdvancedFilter(column, op, currentVal);
+                          }}
+                          className="border px-2 py-1 rounded text-sm"
+                        >
+                          {allowedOps.map((op) => (
+                            <option key={op} value={op}>
+                              {op === '=' ? 'Equal (=)' : op === '!=' ? 'Not equal (!=)' : op}
+                            </option>
+                          ))}
+                        </select>
+
+                        {/* value input or select for enum options */}
+                        {Array.isArray(colMeta.filterOptions) ? (
+                          <select
+                            multiple={true}
+                            value={Array.isArray(currentVal) ? currentVal : (currentVal ? String(currentVal).split(',') : [])}
+                            onChange={(e) => {
+                              const vals = Array.from(e.target.selectedOptions).map(o => o.value);
+                              setColumnAdvancedFilter(column, currentOp, vals);
+                            }}
+                            className="border px-2 py-1 rounded text-sm flex-1"
+                          >
+                            {colMeta.filterOptions.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            value={Array.isArray(currentVal) ? currentVal.join(',') : currentVal}
+                            onChange={(e) => setColumnAdvancedFilter(column, currentOp, e.target.value)}
+                            placeholder="Value (or csv for 'in')"
+                            className="border px-2 py-1 rounded text-sm flex-1"
+                          />
+                        )}
+                        <button
+                          onClick={() => column.setFilterValue(undefined)}
+                          className="px-2 py-1 border rounded text-sm"
+                          title="Clear this column filter"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex justify-between items-center mt-3">
+                  <div>
+                    <button
+                      onClick={() => {
+                        table.resetColumnFilters();
+                        setColumnFilters([]);
+                      }}
+                      className="px-3 py-1 border rounded text-sm mr-2"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                  <div>
+                    <button onClick={() => setShowFilterPanel(false)} className="px-3 py-1 border rounded text-sm">
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Scrollable body (only rows) */}

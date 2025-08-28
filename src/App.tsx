@@ -12,13 +12,28 @@ function App() {
       isLoading={false}
       columns={[
         {
-          accessorKey: 'id',
-          header: 'ID',
-        },
-        {
-          accessorKey: 'firstName',
-          header: 'First Name',
-        },
+    accessorKey: 'id',
+    header: 'ID',
+    meta: {
+      filterOperators: ['=', '!=', '>', '<'], // only numeric ops
+      // dataType: 'number' // optional hint for you/use in UI if needed
+    }
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    meta: {
+      filterOperators: ['=', '!=', 'in'],
+      filterOptions: ['Active', 'Inactive', 'Pending'] // renders multi-select
+    }
+  },
+  {
+    accessorKey: 'firstName',
+    header: 'First Name',
+    meta: {
+      filterOperators: ['like', '=', '!='], // string operators
+    }
+  },
         {
           accessorKey: 'lastName',
           header: 'Last Name',
@@ -44,6 +59,8 @@ function App() {
       onRowOrderChange={(newOrder) => setTableData(newOrder)} // <-- update parent state
       pinnedColumns={{ left: ['id','firstName'], right: ['status'] }}
       enableColumnPinning
+      enableColumnPinningUI={true}
+      enableAdvancedFilterUI={true}
     />
     </>
   )
