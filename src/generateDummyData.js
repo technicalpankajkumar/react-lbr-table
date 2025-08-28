@@ -1,4 +1,4 @@
-export const generateDummyData=(count = 100)=> {
+export const generateDummyData=(count = 1000)=> {
   const firstNames = ["John", "Jane", "Alex", "Sam", "Chris", "Pankaj", "Ravi", "Priya", "Anita", "Raj"];
   const lastNames = ["Smith", "Doe", "Kumar", "Singh", "Verma", "Patel", "Sharma", "Gupta", "Nair", "Rao"];
   const roles = ["Developer", "Manager", "Designer", "QA", "DevOps"];

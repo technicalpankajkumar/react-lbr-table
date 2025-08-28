@@ -28,37 +28,48 @@ import {
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-// ────────────────────────────────────────────────────────────────────────────────
-// Sortable Header (column drag handle + resizer)
-// ────────────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
+// Helpers for pinned columns
+// ────────────────────────────────────────────────────────────────
+function getPinnedStyle(column) {
+  if (column.getIsPinned() === 'left') {
+    return {
+      position: 'sticky',
+      left: `${column.getStart('left')}px`,
+      zIndex: 30,
+      background: 'white',
+    };
+  }
+  if (column.getIsPinned() === 'right') {
+    return {
+      position: 'sticky',
+      right: `${column.getAfter('right')}px`,
+      zIndex: 30,
+      background: 'white',
+    };
+  }
+  return {};
+}
+
+// ────────────────────────────────────────────────────────────────
+// Sortable Header
+// ────────────────────────────────────────────────────────────────
 function SortableHeader({ header }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: header.column.id, data: { type: 'column' } });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: header.column.id, data: { type: 'column' } });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
-
-  // Prevent drag when user is resizing
+  const style = { transform: CSS.Transform.toString(transform), transition };
   const isResizing = header.column.getIsResizing();
 
   return (
     <th
       ref={setNodeRef}
-      style={{ ...style, width: header.getSize() }}
+      style={{ ...style, width: header.getSize(), ...getPinnedStyle(header.column) }}
       className={`relative border px-2 py-2 text-left text-sm font-medium select-none bg-gray-50 ${
         isDragging ? 'opacity-70' : ''
       }`}
     >
       <div className="flex items-center gap-2">
-        {/* Column drag handle */}
         <button
           className="cursor-grab px-1 leading-none"
           aria-label="Drag column"
@@ -66,20 +77,15 @@ function SortableHeader({ header }) {
         >
           ⠿
         </button>
-
-        {/* Header content */}
         <span className="truncate">
           {header.isPlaceholder
             ? null
             : flexRender(header.column.columnDef.header, header.getContext())}
         </span>
-
-        {/* Sorting control */}
         {header.column.getCanSort() && (
           <button
             onClick={header.column.getToggleSortingHandler()}
             className="ml-1 text-xs"
-            title="Toggle sort"
           >
             {header.column.getIsSorted() === 'asc'
               ? '⬆️'
@@ -89,54 +95,40 @@ function SortableHeader({ header }) {
           </button>
         )}
       </div>
-
-      {/* Column resizer */}
       {header.column.getCanResize() && (
         <div
           onMouseDown={header.getResizeHandler()}
           onTouchStart={header.getResizeHandler()}
-          className={`absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none bg-transparent hover:bg-gray-300 ${
+          className={`absolute right-0 top-0 h-full w-1 cursor-col-resize select-none touch-none hover:bg-gray-300 ${
             header.column.getIsResizing() ? 'bg-gray-500' : ''
           }`}
-          title="Resize column"
         />
       )}
     </th>
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────────
-// Sortable Row (row drag support)
-// ────────────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
+// Sortable Row
+// ────────────────────────────────────────────────────────────────
 function SortableRow({ row }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: row.id, data: { type: 'row' } });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: row.id, data: { type: 'row' } });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  };
+  const style = { transform: CSS.Transform.toString(transform), transition };
 
   return (
     <tr
       ref={setNodeRef}
       style={style}
-      className={`odd:bg-white even:bg-gray-50 ${
-        isDragging ? 'opacity-60' : ''
-      }`}
+      className={`odd:bg-white even:bg-gray-50 ${isDragging ? 'opacity-60' : ''}`}
       {...attributes}
       {...listeners}
     >
       {row.getVisibleCells().map((cell) => (
         <td
           key={cell.id}
-          style={{ width: cell.column.getSize() }}
+          style={{ width: cell.column.getSize(), ...getPinnedStyle(cell.column) }}
           className="border px-4 py-2 text-sm align-middle"
         >
           {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -146,13 +138,137 @@ function SortableRow({ row }) {
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────────
+// ────────────────────────────────────────────────────────────────
+// Page Number ellipses utils
+// ────────────────────────────────────────────────────────────────
+const getPageNumbers = (currentPage, totalPages, maxPages) => {
+  const pages = [];
+  const half = Math.floor(maxPages / 2);
+
+  let start = Math.max(1, currentPage - half);
+  let end = Math.min(totalPages, currentPage + half);
+
+  if (end - start + 1 < maxPages) {
+    if (start === 1) {
+      end = Math.min(totalPages, start + maxPages - 1);
+    } else if (end === totalPages) {
+      start = Math.max(1, end - maxPages + 1);
+    }
+  }
+
+  if (start > 1) {
+    pages.push(1);
+    if (start > 2) pages.push('...');
+  }
+
+  for (let i = start; i <= end; i++) {
+    pages.push(i);
+  }
+
+  if (end < totalPages) {
+    if (end < totalPages - 1) pages.push('...');
+    pages.push(totalPages);
+  }
+
+  return pages;
+};
+
+// pagination component
+const Pagination = ({ table, maxPageNumbersToShow = 10 }) => {
+  const currentPage = table.getState().pagination.pageIndex + 1;
+  const totalPages = table.getPageCount();
+  const pages = getPageNumbers(currentPage, totalPages, maxPageNumbersToShow);
+
+  return (
+    <div className="flex justify-between items-center p-2 text-sm flex-wrap gap-4">
+      {/* Row Info + Page Size */}
+      <div className="flex items-center gap-4 flex-wrap">
+        <span>
+          {table.getRowModel().rows.length} Rows | Page {currentPage} of {totalPages}
+        </span>
+        <label className="flex items-center gap-1">
+          <span>Rows per page:</span>
+          <select
+            value={table.getState().pagination.pageSize}
+            onChange={(e) => table.setPageSize(Number(e.target.value))}
+            className="border rounded px-1 py-0.5 text-sm"
+          >
+            {[10, 20, 50, 100].map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {/* Page Navigation */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          onClick={() => table.previousPage()}
+          disabled={!table.getCanPreviousPage()}
+          className="px-2 py-1 border rounded"
+        >
+          Prev
+        </button>
+
+        {pages.map((p, idx) =>
+          p === '...' ? (
+            <span key={`dots-${idx}`} className="px-2 py-1">
+              ...
+            </span>
+          ) : (
+            <button
+              key={p}
+              onClick={() => table.setPageIndex(p - 1)}
+              className={`px-2 py-1 border rounded ${
+                currentPage === p ? 'bg-gray-200 font-semibold' : ''
+              }`}
+            >
+              {p}
+            </button>
+          )
+        )}
+
+        <button
+          onClick={() => table.nextPage()}
+          disabled={!table.getCanNextPage()}
+          className="px-2 py-1 border rounded"
+        >
+          Next
+        </button>
+
+        {/* Jump to page */}
+        <div className="flex items-center gap-1">
+          <span>Go to page:</span>
+          <input
+            type="number"
+            min={1}
+            max={totalPages}
+            defaultValue={currentPage}
+            onChange={(e) => {
+              const page = e.target.value ? Number(e.target.value) - 1 : 0;
+              table.setPageIndex(page);
+            }}
+            className="w-16 border rounded px-1 py-0.5 text-sm"
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ────────────────────────────────────────────────────────────────
 // Full-featured Dynamic Table
-// Includes: row & column drag ordering, sorting, filtering, pagination,
-// column visibility, and column resizing (onChange mode)
-// ────────────────────────────────────────────────────────────────────────────────
-export default function DynamicTable({ data, columns, onRowOrderChange }) {
-  // Keep a local copy so row reordering works even if parent doesn't control state
+// ────────────────────────────────────────────────────────────────
+export default function DynamicTable({
+  data,
+  columns,
+  onRowOrderChange,
+  isLoading,
+  enableColumnPinning = false,
+  pinnedColumns = {}, // e.g. { left: ['id'], right: ['actions'] }
+}) {
   const [rows, setRows] = React.useState(() => [...data]);
   React.useEffect(() => {
     setRows([...data]);
@@ -162,11 +278,11 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
     columns.map((c) => c.accessorKey ?? c.id)
   );
   const [columnVisibility, setColumnVisibility] = React.useState({});
-  const [columnPinning, setColumnPinning] = React.useState({});
+  const [columnPinning, setColumnPinning] = React.useState(
+    enableColumnPinning ? pinnedColumns : {}
+  );
   const [rowSelection, setRowSelection] = React.useState({});
   const [globalFilter, setGlobalFilter] = React.useState('');
-
-  // Column resizing state
   const [columnSizing, setColumnSizing] = React.useState({});
   const [columnSizingInfo, setColumnSizingInfo] = React.useState({});
 
@@ -190,12 +306,12 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
     },
     onColumnOrderChange: setColumnOrder,
     onColumnVisibilityChange: setColumnVisibility,
-    onColumnPinningChange: setColumnPinning,
+    onColumnPinningChange: enableColumnPinning ? setColumnPinning : undefined,
     onRowSelectionChange: setRowSelection,
     onGlobalFilterChange: setGlobalFilter,
     onColumnSizingChange: setColumnSizing,
     onColumnSizingInfoChange: setColumnSizingInfo,
-    columnResizeMode: 'onChange', // or 'onEnd'
+    columnResizeMode: 'onChange',
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -203,32 +319,24 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
     getFacetedMinMaxValues: getFacetedMinMaxValues(),
-    // Use a stable row id from data if available (e.g., row.id)
     getRowId: (originalRow, index) => String(originalRow.id ?? index),
-    debugTable: false,
   });
 
-  // DnD sensors with small activation distance to avoid accidental drags
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor)
   );
 
-  // Handle row drag → reorder local state and notify parent (optional)
   const handleRowDragEnd = ({ active, over }) => {
     if (!over || active.id === over.id) return;
-
-    // Active/over are row IDs (from getRowId). Find their indexes in current rows.
     const idOf = (r, i) => String(r.id ?? i);
     const oldIndex = rows.findIndex((r, i) => idOf(r, i) === active.id);
     const newIndex = rows.findIndex((r, i) => idOf(r, i) === over.id);
-
     const reordered = arrayMove(rows, oldIndex, newIndex);
     setRows(reordered);
-    if (typeof onRowOrderChange === 'function') onRowOrderChange(reordered);
+    if (onRowOrderChange) onRowOrderChange(reordered);
   };
 
-  // Handle column drag → update columnOrder
   const handleColumnDragEnd = ({ active, over }) => {
     if (!over || active.id === over.id) return;
     setColumnOrder((old) => {
@@ -239,10 +347,9 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
   };
 
   return (
-    <div className="overflow-auto border rounded-lg shadow-md">
-      {/* Toolbar */}
-      <div className="p-2 flex flex-wrap gap-4 items-center">
-        {/* Global Search */}
+    <div className="border rounded-lg shadow-md flex flex-col max-h-[600px]">
+      {/* Toolbar (fixed top) */}
+      <div className="p-2 flex flex-wrap gap-4 items-center sticky top-0 z-20 bg-white border-b">
         <input
           type="text"
           placeholder="Search..."
@@ -250,8 +357,6 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
           onChange={(e) => setGlobalFilter(e.target.value)}
           className="border rounded px-2 py-1"
         />
-
-        {/* Toggle Column Visibility */}
         <div className="flex gap-2 flex-wrap">
           {table.getAllLeafColumns().map((col) => (
             <label key={col.id} className="flex items-center gap-1 text-sm">
@@ -266,93 +371,77 @@ export default function DynamicTable({ data, columns, onRowOrderChange }) {
         </div>
       </div>
 
-      {/* Table */}
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={(event) => {
-          const t = event.active?.data?.current?.type;
-          if (t === 'column') handleColumnDragEnd(event);
-          else if (t === 'row') handleRowDragEnd(event);
-        }}
-      >
-        <table className="w-full border-collapse table-fixed">
-          <thead className="bg-gray-100">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id}>
+      {/* Scrollable body (only rows) */}
+      <div className="flex-1 overflow-auto">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => {
+            const t = event.active?.data?.current?.type;
+            if (t === 'column') handleColumnDragEnd(event);
+            else if (t === 'row') handleRowDragEnd(event);
+          }}
+        >
+          <table className="w-full border-collapse table-fixed">
+            {/* Sticky table header */}
+            <thead className="bg-gray-100 sticky top-0 z-10">
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  <SortableContext
+                    id={`columns-${headerGroup.id}`}
+                    items={headerGroup.headers.map((h) => h.column.id)}
+                    strategy={horizontalListSortingStrategy}
+                  >
+                    {headerGroup.headers.map((header) => (
+                      <SortableHeader key={header.id} header={header} />
+                    ))}
+                  </SortableContext>
+                </tr>
+              ))}
+            </thead>
+
+            <tbody>
+              {isLoading ? (
+                // Skeleton rows
+                Array.from({ length: 5 }).map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    {table.getAllLeafColumns().map((col) => (
+                      <td key={col.id} className="border px-4 py-2">
+                        <div className="h-4 w-24 bg-gray-200 rounded" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : table.getRowModel().rows.length > 0 ? (
                 <SortableContext
-                  id={`columns-${headerGroup.id}`}
-                  items={headerGroup.headers.map((h) => h.column.id)}
-                  strategy={horizontalListSortingStrategy}
+                  id="rows"
+                  items={table.getRowModel().rows.map((r) => r.id)}
+                  strategy={verticalListSortingStrategy}
                 >
-                  {headerGroup.headers.map((header) => (
-                    <SortableHeader key={header.id} header={header} />
+                  {table.getRowModel().rows.map((row) => (
+                    <SortableRow key={row.id} row={row} />
                   ))}
                 </SortableContext>
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            <SortableContext
-              id="rows"
-              items={table.getRowModel().rows.map((r) => r.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              {table.getRowModel().rows.map((row) => (
-                <SortableRow key={row.id} row={row} />
-              ))}
-            </SortableContext>
-          </tbody>
-        </table>
-      </DndContext>
+              ) : (
+                // Empty view
+                <tr>
+                  <td
+                    colSpan={table.getAllLeafColumns().length}
+                    className="text-center text-gray-500 py-6"
+                  >
+                    No data available
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </DndContext>
+      </div>
 
-      {/* Pagination */}
-<div className="flex justify-between items-center p-2 text-sm">
-  <div className="flex items-center gap-4">
-    {/* Row Info */}
-    <span>
-      {table.getRowModel().rows.length} Rows | Page{' '}
-      {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}
-    </span>
-
-    {/* Rows per page selector */}
-    <label className="flex items-center gap-1">
-      <span>Rows per page:</span>
-      <select
-        value={table.getState().pagination.pageSize}
-        onChange={(e) => {
-          table.setPageSize(Number(e.target.value));
-        }}
-        className="border rounded px-1 py-0.5 text-sm"
-      >
-        {[10, 20, 50, 100].map((size) => (
-          <option key={size} value={size}>
-            {size}
-          </option>
-        ))}
-      </select>
-    </label>
-  </div>
-
-  {/* Prev/Next Buttons */}
-  <div className="flex gap-2">
-    <button
-      onClick={() => table.previousPage()}
-      disabled={!table.getCanPreviousPage()}
-      className="px-2 py-1 border rounded"
-    >
-      Prev
-    </button>
-    <button
-      onClick={() => table.nextPage()}
-      disabled={!table.getCanNextPage()}
-      className="px-2 py-1 border rounded"
-    >
-      Next
-    </button>
-  </div>
-</div>
-
+      {/* Pagination (fixed bottom) */}
+      <div className="sticky bottom-0 z-20 bg-white border-t">
+        <Pagination table={table} maxPageNumbersToShow={7} />
+      </div>
     </div>
   );
 }

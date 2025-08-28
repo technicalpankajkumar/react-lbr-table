@@ -9,6 +9,7 @@ function App() {
   return (
     <>
       <DynamicTable
+      isLoading={false}
       columns={[
         {
           accessorKey: 'id',
@@ -41,6 +42,8 @@ function App() {
       ]}
       data={tableData}
       onRowOrderChange={(newOrder) => setTableData(newOrder)} // <-- update parent state
+      pinnedColumns={{ left: ['id','firstName'], right: ['status'] }}
+      enableColumnPinning
     />
     </>
   )
