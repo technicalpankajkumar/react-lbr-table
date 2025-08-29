@@ -430,7 +430,7 @@ export default function DynamicTable({
   return (
     <div className="border rounded-lg shadow-md flex flex-col max-h-[600px]">
       {/* Toolbar (fixed top) - make relative so dropdowns are positioned correctly */}
-      <div className="p-2 flex flex-wrap gap-4 items-center sticky top-0 z-20 bg-white border-b relative">
+      <div className="p-2 flex flex-wrap gap-4 items-center top-0 z-20 bg-white border-b relative">
         {/* Global Search */}
         <input
           type="text"
@@ -645,11 +645,11 @@ export default function DynamicTable({
             <tbody>
               {isLoading ? (
                 // Skeleton rows
-                Array.from({ length: 5 }).map((_, i) => (
+                Array.from({ length: columns?.length }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
                     {table.getAllLeafColumns().map((col) => (
                       <td key={col.id} className="border px-4 py-2">
-                        <div className="h-4 w-24 bg-gray-200 rounded" />
+                        <div className="h-6 w-full bg-gray-200 rounded" />
                       </td>
                     ))}
                   </tr>
@@ -662,7 +662,7 @@ export default function DynamicTable({
                 >
                   {table.getRowModel().rows.map((row) => (
                     <SortableRow key={row.id} row={row} />
-                  ))}
+  ))}
                 </SortableContext>
               ) : (
                 // Empty view
